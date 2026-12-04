@@ -90,3 +90,48 @@ The complete SQL history is committed in `drizzle/migrations/`: `0000_migration.
 Apply them in timestamp order on an empty database, or link that separate project and run `supabase db push`. Do not apply them over an existing copy of this schema. Keep Lovable's existing migration history intact. The initial historical migration contains the old setup function; the final migration removes it, so finish all migrations before making the deployment available.
 
 Configure the variables above, sign-in providers, redirect URLs and email delivery in the new deployment. Schema migrations do not transfer existing accounts, edited stories or uploaded media; export and transfer those separately.
+
+## Required environment variables
+
+Set real values in **Vercel → Project Settings → Environment Variables**, for Production and the Preview environments you use, then redeploy. `.env.example` contains names only; never put private keys in browser-prefixed variables.
+
+| Variable | Purpose |
+| --- | --- |
+| `SUPABASE_URL` | Server account verification and public news reads |
+| `SUPABASE_PUBLISHABLE_KEY` | Server public backend access |
+| `VITE_SUPABASE_URL` | Browser backend access |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser public backend access |
+| `VITE_SUPABASE_PROJECT_ID` | Generated browser project configuration |
+| `SUPABASE_PROJECT_ID` | Project configuration identifier |
+| `LOVABLE_API_KEY` | Private server key required only for the editorial assistant on Vercel |
+
+Normal news, accounts and newsroom actions do not require the AI key or a service-role key. A missing AI key returns HTTP 503 only when the assistant is used; the newsroom still loads. The current integration calls the Lovable AI Gateway with a workspace API key, not a direct OpenAI key. Availability and billing for this particular external Vercel deployment have not been verified. If the gateway cannot be used there, replace the gateway base URL, model identifier, provider key/header configuration and gateway run-ID handling in `src/lib/editorial-assistant.server.ts` and `src/lib/ai/responses.server.ts` with a supported direct provider integration; retain server-side account/admin checks and suggestion-only behavior.
+
+**Environment-file limitation:** this editor requires `.env` to remain tracked for preview/published builds and refused `git rm --cached .env`. It was left unchanged, and `.env` ignore rules were not kept because the editor explicitly prohibits them. In your independent Vercel checkout, add `.env` and `.env.*` to `.gitignore`, with `!.env.example`, and run `git rm --cached .env` before committing. The current file contains public configuration only, not a private AI/service-role key. Removing a file from tracking does not erase earlier Git history; rotate any private key previously committed.
+
+## Supabase Auth setup
+
+For your independently managed Vercel backend (no provider settings were changed here):
+
+- Enable the **Google** provider and configure its credentials.
+- Set **Site URL** to the production Vercel URL.
+- Add the production URL, `<production-url>/reset-password`, and the preview URLs you use to the redirect allow-list.
+- Set the minimum password length to **8** in Auth settings, matching the form requirement.
+
+Google continues to use built-in OAuth with `redirectTo: window.location.origin`. Email sign-in returns to a validated internal destination; Google return-path handling is unchanged.
+
+## Hardening brief delivery (points 1–9)
+
+| Point | Changes and files | Manual action |
+| --- | --- | --- |
+| 1 | `drizzle/migrations/0003_harden_articles.sql` protects contributor featured/publication fields; journal registered by the migration tool. `src/test/admin-security.test.ts` covers the rules. | Applied to the editor-connected database; apply the exact SQL to your separate Vercel backend too. |
+| 2 | Same migration restricts contributor deletion to unpublished stories. Administrators retain their existing delete policy. | Apply migration on the Vercel backend. |
+| 3 | Same trigger takes new contributor bylines from their profile and preserves protected identity fields on edits; admin publishing bypass remains. | Apply migration on the Vercel backend. |
+| 4 | Added empty `.env.example`; documented Vercel configuration. Untracking `.env` is blocked here, so `.env` and `.gitignore` remain unchanged. | Complete the ignore/untrack steps above in your independent checkout. |
+| 5 | `src/routes/index.tsx` and `src/lib/articles.ts` exclude carousel IDs only from the default grid, including the existing empty state. | None. |
+| 6 | Same files normalize empty search parameters to undefined and omit them when searching/clearing; stable query keys retained. | None. |
+| 7 | `src/lib/account-redirect.ts`, `src/components/auth/AccountForm.tsx`, `src/routes/login.tsx`, `register.tsx`, `auth.tsx`, and `_authenticated/route.tsx` preserve safe login destinations and reject external paths. | None; Google still returns to the origin. |
+| 8 | `src/lib/editorial-assistant.server.ts` clarifies missing-key HTTP 503; assistant errors remain isolated from newsroom controls. This README lists requirements. | Set `LOVABLE_API_KEY` on Vercel, or adapt to a direct provider if gateway access is unavailable. |
+| 9 | `src/components/auth/AccountForm.tsx` gives a friendly Google failure message; this README adds the Auth checklist. | Complete the Google, Site URL, allow-list and password-length settings above. |
+
+Regression coverage also lives in `src/test/news-account.test.ts` and `src/test/editorial-assistant.test.ts`; shared safety rules are recorded in `AGENTS.md` and work is tracked in `roadmap.md`. Generated application files were not hand-edited.

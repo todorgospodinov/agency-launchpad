@@ -47,3 +47,25 @@ export function formatDate(iso: string | null) {
     year: "numeric",
   });
 }
+
+export function homeGridArticles(
+  articles: ArticleSummary[],
+  latest: ArticleSummary[],
+  q: string,
+  category: string,
+) {
+  if (q || category) return articles;
+  const carouselIds = new Set(latest.map((article) => article.id));
+  return articles.filter((article) => !carouselIds.has(article.id));
+}
+
+export function newsSearch(search: Record<string, unknown>): {
+  q?: string | undefined;
+  category?: string | undefined;
+} {
+  return {
+    q: typeof search["q"] === "string" ? search["q"].trim() || undefined : undefined,
+    category:
+      typeof search["category"] === "string" ? search["category"].trim() || undefined : undefined,
+  };
+}
